@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f4f0" />
+    <meta name="description" content="A precise, browser-based page editor for text, shapes, and images." />
+    <title>Pixelpaper — page editor</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <main class="workspace">
+        <aside class="tools-panel" aria-label="Add elements">
+          <p class="panel-eyebrow">ADD TO PAGE</p>
+          <button class="tool-button" id="add-text" type="button">
+            <span class="tool-icon text-icon" aria-hidden="true">T</span><span><strong>Text</strong><small>Add a text box</small></span><kbd>T</kbd>
+          </button>
+          <button class="tool-button" id="add-shape" type="button">
+            <span class="tool-icon shape-icon" aria-hidden="true"></span><span><strong>Shape</strong><small>Add the selected shape</small></span>
+          </button>
+          <label class="shape-picker"><span>Shape type</span><select id="shape-type" aria-label="Shape type"><option value="rectangle">Rectangle</option><option value="rounded">Rounded rectangle</option><option value="triangle">Triangle</option></select></label>
+          <button class="tool-button" id="add-image" type="button">
+            <span class="tool-icon image-icon" aria-hidden="true"><span></span></span><span><strong>Image</strong><small>Upload an image</small></span><kbd>I</kbd>
+          </button>
+          <input id="image-file" type="file" accept="image/*" hidden />
+          <button class="tool-button" id="open-project" type="button">
+            <span class="tool-icon project-icon" aria-hidden="true">↥</span><span><strong>Open project</strong><small>Load a saved project</small></span>
+          </button>
+          <input id="project-file" type="file" accept=".json,application/json" hidden />
+          <div class="panel-divider"></div>
+          <div class="pages-heading">
+            <p class="panel-eyebrow">PAGES</p>
+            <div class="page-actions">
+              <button class="small-icon-button" id="add-page" type="button" title="Add page" aria-label="Add page">+</button>
+              <button class="small-icon-button" id="remove-page" type="button" title="Remove current page" aria-label="Remove current page">−</button>
+            </div>
+          </div>
+          <div class="page-list" id="page-list"></div>
+          <div class="panel-divider"></div>
+          <div class="layers-heading"><p class="panel-eyebrow">LAYERS <small>↑↓ to reorder</small></p><span id="layer-count">0</span></div>
+          <div class="layer-list" id="layer-list"></div>
+          <div class="sidebar-footer">
+            <div class="zoom-controls">
+              <button class="button button-quiet" id="zoom-out" type="button" aria-label="Zoom out">−</button>
+              <span class="zoom-label" id="zoom-label">70%</span>
+              <button class="button button-quiet" id="zoom-in" type="button" aria-label="Zoom in">+</button>
+            </div>
+            <button class="button button-export" id="export-pdf" type="button"><span aria-hidden="true">↓</span> Download PDF + project</button>
+            <span class="saved-label" id="save-status">Saved locally</span>
+          </div>
+        </aside>
+
+        <section class="canvas-area" aria-label="Page workspace">
+          <div class="canvas-toolbar">
+            <div class="selection-label"><span id="selection-label">Select an object to edit</span></div>
+            <div class="canvas-actions">
+              <button class="icon-button" id="copy-object" type="button" title="Copy object (Ctrl+C)" aria-label="Copy selected object" disabled>▢</button>
+              <button class="icon-button" id="paste-object" type="button" title="Paste object (Ctrl+V)" aria-label="Paste object" disabled>▣</button>
+              <span class="action-separator"></span>
+              <button class="icon-button" id="send-back" type="button" title="Bring backward" aria-label="Bring backward" disabled>↓</button>
+              <button class="icon-button" id="bring-front" type="button" title="Bring forward" aria-label="Bring forward">↑</button>
+              <span class="action-separator"></span>
+              <button class="icon-button delete-button" id="delete-object" type="button" title="Delete selected object" aria-label="Delete selected object" disabled>⌫</button>
+            </div>
+          </div>
+          <div class="page-scroll">
+            <div class="page-holder" id="page-holder">
+              <div class="page-zoom" id="page-zoom">
+                <div class="page" id="page" aria-label="Editable page"></div>
+              </div>
+            </div>
+          </div>
+          <div class="canvas-footer"><span id="page-dimensions">Page 1 · A4 · 794 × 1123 px</span><span>Drag to move · drag handles to resize</span></div>
+        </section>
+
+        <aside class="inspector-panel" aria-label="Object properties">
+          <div class="inspector-heading"><div><p class="panel-eyebrow">PROPERTIES</p><h1 id="inspector-title">Nothing selected</h1></div></div>
+          <div class="inspector-empty" id="inspector-empty">
+            <p>Select an object on your page to adjust its properties.</p>
+            <small>Everything stays editable, always.</small>
+          </div>
+          <div class="inspector-fields" id="inspector-fields" hidden>
+            <section class="property-section">
+              <p class="section-title">POSITION &amp; SIZE <span>PX</span></p>
+              <div class="field-grid">
+                <label class="field"><span>X</span><input id="prop-x" type="number" step="1" /></label>
+                <label class="field"><span>Y</span><input id="prop-y" type="number" step="1" /></label>
+                <label class="field"><span>W</span><input id="prop-width" type="number" min="1" step="1" /></label>
+                <label class="field"><span>H</span><input id="prop-height" type="number" min="1" step="1" /></label>
+              </div>
+              <label class="select-field move-page-field"><span>Move selected object to</span><select id="move-to-page"></select></label>
+              <div class="font-row opacity-row">
+                <label class="range-field"><span>Object opacity</span><input id="prop-opacity" type="range" min="0" max="100" step="1" /><output id="opacity-value">100%</output></label>
+              </div>
+            </section>
+            <section class="property-section text-properties" id="text-properties">
+              <p class="section-title">TEXT</p>
+              <label class="textarea-field"><span>Content</span><textarea id="prop-text" rows="4" placeholder="Type something..."></textarea></label>
+              <div class="font-row">
+                <label class="select-field"><span>Font family</span><select id="prop-font"><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Courier New">Courier New</option></select></label>
+              </div>
+              <div class="font-row">
+                <label class="number-field"><span>Size</span><input id="prop-font-size" type="number" min="1" max="300" step="1" /><small>px</small></label>
+                <label class="color-field"><span>Color</span><input id="prop-color" type="color" value="#242522" /></label>
+              </div>
+              <div class="format-toolbar" role="group" aria-label="Text formatting">
+                <button class="format-button" id="toggle-bold" type="button" aria-label="Bold" title="Bold"><strong>B</strong></button>
+                <button class="format-button italic-format" id="toggle-italic" type="button" aria-label="Italic" title="Italic"><em>I</em></button>
+                <button class="format-button underline-format" id="toggle-underline" type="button" aria-label="Underline" title="Underline"><u>U</u></button>
+                <span class="format-separator"></span>
+                <button class="format-button align-format" data-align="left" type="button" aria-label="Align left" title="Align left">≡</button>
+                <button class="format-button align-format" data-align="center" type="button" aria-label="Align center" title="Align center">☰</button>
+                <button class="format-button align-format" data-align="right" type="button" aria-label="Align right" title="Align right">≡</button>
+              </div>
+            </section>
+            <section class="property-section shape-properties" id="shape-properties" hidden>
+              <p class="section-title">SHAPE</p>
+              <label class="color-field"><span>Fill color</span><input id="prop-shape-color" type="color" value="#397b55" /></label>
+            </section>
+            <button class="remove-object" id="remove-object" type="button"><span aria-hidden="true">×</span> Remove object</button>
+          </div>
+          <div class="inspector-note"><span aria-hidden="true">✳</span><p>Your work is saved automatically<br />in this browser.</p></div>
+        </aside>
+      </main>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/3.0.1/jspdf.umd.min.js"></script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
