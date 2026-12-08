@@ -16,12 +16,13 @@ Documents are stored in the browser's local storage on the current device. Image
 
 ## Editing
 
-- Add plain text, rectangles, rounded rectangles, triangles, or upload images with the toolbar.
+- Add plain text or upload images with the toolbar. Open **Shapes** to choose a rectangle, rounded rectangle, triangle, or oval. Adjust a rounded rectangle's corner radius in its properties.
 - Select text to edit its content and typography; select a shape to change its fill color.
 - Adjust opacity for any selected object, and set its exact X/Y position and size.
 - Drag objects on the page, use the resize handles to stretch them horizontally or vertically, or enter exact dimensions.
-- Use the up/down controls beside each layer, or **Bring backward** and **Bring forward**, to change stacking order. The layer list and PDF follow the same order.
-- Add and remove pages, switch between them, move selected objects with the page selector, or drag an object onto a page in the sidebar. PDF export includes every page.
+- Drag layers in the layer list, or use **Bring backward** and **Bring forward**, to change stacking order. The layer list and PDF follow the same order.
+- All pages are shown in a scrollable workspace. Add or remove pages, then drag objects between page canvases. PDF export includes every page.
+- Choose A4, US Letter, US Legal, A3, or A5 from the Paper size control. The selected size is saved with the document and used for PDF export.
 - Copy and paste selected objects with Ctrl/Cmd+C and Ctrl/Cmd+V.
 - Move selected objects with the arrow keys one pixel at a time. Hold Shift with an arrow key to move 10 pixels.
 - Delete the selected object with Delete or Backspace.

@@ -1,16 +1,24 @@
-const PAGE_WIDTH = 794;
-const PAGE_HEIGHT = 1123;
+const PAGE_SIZES = {
+  A4: { width: 794, height: 1123 },
+  Letter: { width: 816, height: 1056 },
+  Legal: { width: 816, height: 1344 },
+  Tabloid: { width: 1056, height: 1632 },
+  A3: { width: 1123, height: 1587 },
+  A5: { width: 559, height: 794 },
+};
 const STORAGE_KEY = 'pixelpaper-document-v1';
 const DEFAULT_ZOOM = 0.7;
 
-const page = document.querySelector('#page');
-const pageZoom = document.querySelector('#page-zoom');
-const pageHolder = document.querySelector('#page-holder');
+let page = null;
+const pagesContainer = document.querySelector('#pages-container');
 const layerList = document.querySelector('#layer-list');
 const saveStatus = document.querySelector('#save-status');
 const toast = document.querySelector('#toast');
 
 const savedDocument = loadDocument();
+let pageSizeId = savedDocument.pageSizeId;
+let PAGE_WIDTH = PAGE_SIZES[pageSizeId].width;
+let PAGE_HEIGHT = PAGE_SIZES[pageSizeId].height;
 let pages = savedDocument.pages;
 let activePageId = savedDocument.activePageId;
 let objects = pages.find((item) => item.id === activePageId).objects;
@@ -20,6 +28,7 @@ let zoom = DEFAULT_ZOOM;
 let toastTimer;
 let saveTimer;
 let dragState = null;
+let dragPreview = null;
 
 function createId() {
   return globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -41,6 +50,15 @@ function colorWithOpacity(color, opacity) {
   return `rgba(${channels.join(', ')}, ${opacity / 100})`;
 }
 
+function pageSizeForDimensions(width, height) {
+  return Object.entries(PAGE_SIZES).find(([, size]) => size.width === width && size.height === height)?.[0] || null;
+}
+
+function restoredPageSize(documentData) {
+  return pageSizeForDimensions(documentData?.pageWidth, documentData?.pageHeight) ||
+    (Object.hasOwn(PAGE_SIZES, documentData?.pageSizeId) ? documentData.pageSizeId : 'A4');
+}
+
 function isValidObject(item) {
   const hasValidBounds = item && typeof item.id === 'string' &&
     (item.type === 'text' || item.type === 'image' || item.type === 'shape') &&
@@ -56,6 +74,10 @@ function isValidObject(item) {
 
 function normalizeObject(item) {
   const object = { ...item, opacity: getObjectOpacity(item) };
+  if (object.type === 'shape' && object.shapeType === 'rounded') {
+    const radius = Number(object.cornerRadius ?? 18);
+    object.cornerRadius = Number.isFinite(radius) ? Math.max(0, radius) : 18;
+  }
   if (object.type === 'text') {
     delete object.backgroundColor;
     delete object.fillOpacity;
@@ -70,7 +92,7 @@ function loadDocument() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (!saved) {
       const firstPage = createPage('Page 1');
-      return { pages: [firstPage], activePageId: firstPage.id };
+      return { pages: [firstPage], activePageId: firstPage.id, pageSizeId: 'A4' };
     }
     const parsed = JSON.parse(saved);
     const normalizeObjects = (items) => (Array.isArray(items) ? items : [])
@@ -90,12 +112,12 @@ function loadDocument() {
     const activeId = validPages.some((item) => item.id === savedActivePageId)
       ? savedActivePageId
       : validPages[0].id;
-    return { pages: validPages, activePageId: activeId };
+    return { pages: validPages, activePageId: activeId, pageSizeId: restoredPageSize(parsed) };
   } catch (error) {
     console.error('Could not restore the saved document.', error);
     showToast('Could not load the saved document.');
     const firstPage = createPage('Page 1');
-    return { pages: [firstPage], activePageId: firstPage.id };
+    return { pages: [firstPage], activePageId: firstPage.id, pageSizeId: 'A4' };
   }
 }
 
@@ -107,7 +129,8 @@ function parseProjectFile(project) {
   if (project?.format !== 'pixelpaper-project' || project.version !== 1) {
     throw new Error('Choose a Pixelpaper project JSON file.');
   }
-  if (project.pageWidth !== PAGE_WIDTH || project.pageHeight !== PAGE_HEIGHT ||
+  const pageSizeId = pageSizeForDimensions(project.pageWidth, project.pageHeight);
+  if (!pageSizeForDimensions(project.pageWidth, project.pageHeight) ||
       !Array.isArray(project.pages) || project.pages.length === 0) {
     throw new Error('The project file has an unsupported page size or no pages.');
   }
@@ -125,7 +148,7 @@ function parseProjectFile(project) {
   const activePageId = importedPages.some((item) => item.id === project.activePageId)
     ? project.activePageId
     : importedPages[0].id;
-  return { pages: importedPages, activePageId };
+  return { pages: importedPages, activePageId, pageSizeId };
 }
 
 function syncActivePage() {
@@ -139,7 +162,7 @@ function saveDocument() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ pages, activePageId }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ pages, activePageId, pageSizeId, pageWidth: PAGE_WIDTH, pageHeight: PAGE_HEIGHT }));
       saveStatus.textContent = 'Saved locally';
     } catch (error) {
       console.error('Could not save the document to browser storage.', error);
@@ -207,13 +230,14 @@ function addText() {
   document.querySelector('#prop-text').select();
 }
 
-function addShape(shapeType = document.querySelector('#shape-type').value) {
-  const shapeNames = { rectangle: 'Rectangle', rounded: 'Rounded rectangle', triangle: 'Triangle' };
+function addShape(shapeType = 'rectangle') {
+  const shapeNames = { rectangle: 'Rectangle', rounded: 'Rounded rectangle', triangle: 'Triangle', oval: 'Oval' };
   const object = {
     id: createId(),
     type: 'shape',
     name: shapeNames[shapeType] || shapeNames.rectangle,
     shapeType,
+    ...(shapeType === 'rounded' ? { cornerRadius: 18 } : {}),
     fillColor: '#397b55',
     opacity: 100,
     x: 120,
@@ -247,8 +271,31 @@ function addImage(dataUrl, width, height, fileName) {
 }
 
 function renderPage() {
-  page.replaceChildren();
-  objects.forEach((object) => {
+  pagesContainer.replaceChildren();
+  pages.forEach((pageData, pageIndex) => {
+    const holder = document.createElement('div');
+    holder.className = 'page-holder';
+    holder.style.width = `${PAGE_WIDTH * zoom}px`;
+    holder.style.height = `${PAGE_HEIGHT * zoom}px`;
+    const zoomLayer = document.createElement('div');
+    zoomLayer.className = 'page-zoom';
+    zoomLayer.style.width = `${PAGE_WIDTH}px`;
+    zoomLayer.style.height = `${PAGE_HEIGHT}px`;
+    zoomLayer.style.transform = `scale(${zoom})`;
+    const canvas = document.createElement('div');
+    canvas.className = `page${pageData.id === activePageId ? ' active-page' : ''}`;
+    canvas.dataset.pageId = pageData.id;
+    canvas.style.width = `${PAGE_WIDTH}px`;
+    canvas.style.height = `${PAGE_HEIGHT}px`;
+    canvas.setAttribute('aria-label', `${pageData.name}, editable page`);
+    const title = document.createElement('div');
+    title.className = 'page-canvas-title';
+    title.textContent = pageData.name || `Page ${pageIndex + 1}`;
+    const canvasInner = document.createElement('div');
+    canvasInner.className = 'page-content';
+    canvasInner.style.width = `${PAGE_WIDTH}px`;
+    canvasInner.style.height = `${PAGE_HEIGHT}px`;
+    pageData.objects.forEach((object) => {
     const element = document.createElement('div');
     element.className = `page-object ${object.type}-object`;
     element.dataset.id = object.id;
@@ -281,7 +328,8 @@ function renderPage() {
     } else {
       element.style.backgroundColor = object.shapeType === 'triangle' ? 'transparent' : colorWithOpacity(object.fillColor, getObjectOpacity(object));
       if (object.shapeType === 'triangle') element.style.setProperty('--shape-fill', colorWithOpacity(object.fillColor, getObjectOpacity(object)));
-      if (object.shapeType === 'rounded') element.style.borderRadius = '18px';
+      if (object.shapeType === 'rounded') element.style.borderRadius = `${Math.min(Math.max(0, Number(object.cornerRadius ?? 18)), object.width / 2, object.height / 2)}px`;
+      if (object.shapeType === 'oval') element.style.borderRadius = '50%';
       if (object.shapeType === 'triangle') element.classList.add('triangle-shape');
     }
     if (object.id === selectedId) element.classList.add('selected');
@@ -299,43 +347,85 @@ function renderPage() {
       event.stopPropagation();
       if (!dragState?.moved) selectObject(object.id);
     });
-    page.append(element);
+    canvasInner.append(element);
+    });
+    canvas.append(canvasInner);
+    zoomLayer.append(canvas);
+    holder.append(title, zoomLayer);
+    pagesContainer.append(holder);
+    canvas.addEventListener('click', (event) => {
+      if (event.target !== canvasInner && event.target !== canvas) return;
+      setActivePage(pageData.id);
+    });
   });
+  page = pagesContainer.querySelector(`[data-page-id="${CSS.escape(activePageId)}"] .page-content`) || pagesContainer.querySelector('.page-content');
+}
+
+function setActivePage(id, clearSelection = true) {
+  const activePage = pages.find((item) => item.id === id);
+  if (!activePage) return;
+  document.querySelectorAll('.page-object.selected').forEach((element) => element.classList.remove('selected'));
+  activePageId = id;
+  objects = activePage.objects;
+  page = pagesContainer.querySelector(`[data-page-id="${CSS.escape(id)}"] .page-content`);
+  if (clearSelection) selectedId = null;
+  document.querySelectorAll('.page').forEach((item) => item.classList.toggle('active-page', item.dataset.pageId === id));
+  renderLayers();
+  renderInspector();
 }
 
 function renderLayers() {
   layerList.replaceChildren();
   document.querySelector('#layer-count').textContent = String(objects.length).padStart(2, '0');
   [...objects].reverse().forEach((object, reverseIndex) => {
-    const index = objects.length - 1 - reverseIndex;
     const row = document.createElement('div');
     row.className = 'layer-row';
+    row.draggable = true;
+    row.dataset.objectId = object.id;
+    row.addEventListener('dragstart', (event) => {
+      event.dataTransfer?.setData('text/plain', object.id);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+      row.classList.add('layer-dragging');
+    });
+    row.addEventListener('dragend', () => {
+      document.querySelectorAll('.layer-row').forEach((item) => item.classList.remove('layer-dragging', 'layer-drop-target'));
+    });
+    row.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      event.dataTransfer && (event.dataTransfer.dropEffect = 'move');
+      row.classList.add('layer-drop-target');
+    });
+    row.addEventListener('dragleave', (event) => {
+      if (!row.contains(event.relatedTarget)) row.classList.remove('layer-drop-target');
+    });
+    row.addEventListener('drop', (event) => {
+      event.preventDefault();
+      const sourceId = event.dataTransfer?.getData('text/plain');
+      const sourceIndex = objects.findIndex((item) => item.id === sourceId);
+      const targetIndex = objects.findIndex((item) => item.id === object.id);
+      if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
+      const rowRect = row.getBoundingClientRect();
+      const insertIndex = event.clientY < rowRect.top + rowRect.height / 2 ? targetIndex + 1 : targetIndex;
+      const destination = Math.max(0, Math.min(objects.length - 1, insertIndex - (sourceIndex < insertIndex ? 1 : 0)));
+      moveLayer(sourceId, destination);
+    });
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `layer-item${object.id === selectedId ? ' active' : ''}`;
     button.setAttribute('aria-pressed', String(object.id === selectedId));
     const icon = document.createElement('span');
     icon.className = `layer-icon layer-${object.type}-icon`;
-    icon.textContent = object.type === 'text' ? 'T' : object.type === 'image' ? '▧' : object.shapeType === 'triangle' ? '△' : '■';
+    icon.textContent = object.type === 'text' ? 'T' : object.type === 'image' ? '▧' : object.shapeType === 'triangle' ? '△' : object.shapeType === 'oval' ? '◯' : '■';
     const name = document.createElement('span');
     name.className = 'layer-name';
     name.textContent = object.name || getObjectTypeLabel(object);
     button.append(icon, name);
     button.addEventListener('click', () => selectObject(object.id));
-    const controls = document.createElement('span');
-    controls.className = 'layer-controls';
-    [['↑', 'Move layer up', index + 1], ['↓', 'Move layer down', index - 1]].forEach(([symbol, label, destination]) => {
-      const control = document.createElement('button');
-      control.type = 'button';
-      control.className = 'layer-move';
-      control.textContent = symbol;
-      control.title = label;
-      control.setAttribute('aria-label', label);
-      control.disabled = destination < 0 || destination >= objects.length;
-      control.addEventListener('click', () => moveLayer(object.id, destination));
-      controls.append(control);
-    });
-    row.append(button, controls);
+    const grip = document.createElement('span');
+    grip.className = 'layer-grip';
+    grip.textContent = '⠿';
+    grip.setAttribute('aria-hidden', 'true');
+    row.append(button, grip);
     layerList.append(row);
   });
 }
@@ -351,28 +441,7 @@ function moveLayer(id, destination) {
 }
 
 function renderPages() {
-  const pageList = document.querySelector('#page-list');
-  pageList.replaceChildren();
-  pages.forEach((item, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `page-item${item.id === activePageId ? ' active' : ''}`;
-    button.dataset.pageId = item.id;
-    button.setAttribute('aria-pressed', String(item.id === activePageId));
-    const number = document.createElement('span');
-    number.className = 'page-number';
-    number.textContent = String(index + 1);
-    const name = document.createElement('span');
-    name.className = 'page-item-name';
-    name.textContent = item.name;
-    button.append(number, name);
-    button.addEventListener('click', () => activatePage(item.id));
-    pageList.append(button);
-  });
   document.querySelector('#remove-page').disabled = pages.length === 1;
-  const currentPageNumber = pages.findIndex((item) => item.id === activePageId) + 1;
-  document.querySelector('#page-dimensions').textContent =
-    `${pages.find((item) => item.id === activePageId)?.name || `Page ${currentPageNumber}`} · A4 · ${PAGE_WIDTH} × ${PAGE_HEIGHT} px`;
 }
 
 function setValue(selector, value) {
@@ -386,40 +455,18 @@ function renderInspector() {
   const fields = document.querySelector('#inspector-fields');
   empty.hidden = Boolean(object);
   fields.hidden = !object;
-  document.querySelector('#delete-object').disabled = !object;
-  document.querySelector('#copy-object').disabled = !object;
-  document.querySelector('#paste-object').disabled = !clipboardObject;
-  const objectIndex = objects.findIndex((item) => item.id === selectedId);
-  document.querySelector('#send-back').disabled = !object || objectIndex <= 0;
-  document.querySelector('#bring-front').disabled = !object || objectIndex >= objects.length - 1;
-  document.querySelector('#selection-label').textContent = object
-    ? `${object.name || getObjectTypeLabel(object)} selected`
-    : 'Select an object to edit';
   document.querySelector('#inspector-title').textContent = object
     ? object.name || `${getObjectTypeLabel(object)} object`
     : 'Nothing selected';
   document.querySelector('#text-properties').hidden = !object || object.type !== 'text';
   document.querySelector('#shape-properties').hidden = !object || object.type !== 'shape';
+  document.querySelector('#rounded-properties').hidden = !object || object.type !== 'shape' || object.shapeType !== 'rounded';
   if (!object) return;
 
   setValue('#prop-x', object.x);
   setValue('#prop-y', object.y);
   setValue('#prop-width', object.width);
   setValue('#prop-height', object.height);
-  const moveToPage = document.querySelector('#move-to-page');
-  moveToPage.replaceChildren();
-  const otherPages = pages.filter((item) => item.id !== activePageId);
-  const firstOption = document.createElement('option');
-  firstOption.value = '';
-  firstOption.textContent = otherPages.length ? 'Choose a page…' : 'Add another page first';
-  moveToPage.append(firstOption);
-  otherPages.forEach((item) => {
-    const option = document.createElement('option');
-    option.value = item.id;
-    option.textContent = item.name;
-    moveToPage.append(option);
-  });
-  moveToPage.disabled = otherPages.length === 0;
   const opacity = getObjectOpacity(object);
   setValue('#prop-opacity', opacity);
   document.querySelector('#opacity-value').textContent = `${opacity}%`;
@@ -436,6 +483,11 @@ function renderInspector() {
     });
   } else if (object.type === 'shape') {
     setValue('#prop-shape-color', object.fillColor);
+    if (object.shapeType === 'rounded') {
+      const radiusField = document.querySelector('#prop-corner-radius');
+      radiusField.max = String(Math.floor(Math.min(object.width, object.height) / 2));
+      setValue('#prop-corner-radius', object.cornerRadius ?? 18);
+    }
   }
 }
 
@@ -448,23 +500,12 @@ function render() {
 
 function selectObject(id) {
   selectedId = id;
-  page.querySelectorAll('.page-object').forEach((element) => {
-    element.classList.toggle('selected', element.dataset.id === id);
+  document.querySelectorAll('.page-object').forEach((element) => {
+    const owningPage = element.closest('.page');
+    element.classList.toggle('selected', element.dataset.id === id && owningPage?.dataset.pageId === activePageId);
   });
   renderLayers();
   renderInspector();
-}
-
-function activatePage(id) {
-  if (id === activePageId) return;
-  syncActivePage();
-  const nextPage = pages.find((item) => item.id === id);
-  if (!nextPage) return;
-  activePageId = nextPage.id;
-  objects = nextPage.objects;
-  selectedId = null;
-  render();
-  saveDocument();
 }
 
 function addPage() {
@@ -494,26 +535,10 @@ function removePage() {
   saveDocument();
 }
 
-function moveSelectedToPage(pageId) {
-  const object = selectedObject();
-  const destination = pages.find((item) => item.id === pageId);
-  if (!object || !destination || destination.id === activePageId) return;
-  objects = objects.filter((item) => item.id !== object.id);
-  const currentPage = pages.find((item) => item.id === activePageId);
-  if (currentPage) currentPage.objects = objects;
-  destination.objects.push(object);
-  activePageId = destination.id;
-  objects = destination.objects;
-  selectedId = object.id;
-  render();
-  saveDocument();
-}
-
 function copySelected() {
   const object = selectedObject();
   if (!object) return;
   clipboardObject = { ...object };
-  document.querySelector('#paste-object').disabled = false;
   showToast('Object copied. Paste it with Ctrl+V or Cmd+V.');
 }
 
@@ -538,9 +563,30 @@ function startDrag(event) {
   event.preventDefault();
   const element = event.currentTarget;
   const id = element.dataset.id;
+  const canvas = element.closest('.page');
+  const sourcePage = pages.find((item) => item.id === canvas?.dataset.pageId);
+  if (!sourcePage) return;
+  setActivePage(sourcePage.id, false);
   const object = objects.find((item) => item.id === id);
   if (!object) return;
   selectObject(id);
+  const bounds = element.getBoundingClientRect();
+  dragPreview = element.cloneNode(true);
+  dragPreview.classList.remove('selected');
+  dragPreview.classList.add('drag-preview');
+  Object.assign(dragPreview.style, {
+    position: 'fixed',
+    zIndex: '10000',
+    left: `${bounds.left}px`,
+    top: `${bounds.top}px`,
+    width: `${object.width}px`,
+    height: `${object.height}px`,
+    transform: `scale(${zoom})`,
+    transformOrigin: 'top left',
+    pointerEvents: 'none',
+  });
+  document.body.append(dragPreview);
+  element.classList.add('drag-source');
   dragState = {
     mode: 'move',
     id,
@@ -548,7 +594,10 @@ function startDrag(event) {
     startClientY: event.clientY,
     startX: object.x,
     startY: object.y,
-    dropPageId: null,
+    sourcePageId: sourcePage.id,
+    grabX: (event.clientX - bounds.left) / zoom,
+    grabY: (event.clientY - bounds.top) / zoom,
+    dropPageId: sourcePage.id,
     moved: false,
   };
   element.setPointerCapture?.(event.pointerId);
@@ -561,6 +610,10 @@ function startResize(event) {
   event.stopPropagation();
   const element = event.currentTarget.parentElement;
   const id = element.dataset.id;
+  const canvas = element.closest('.page');
+  const sourcePage = pages.find((item) => item.id === canvas?.dataset.pageId);
+  if (!sourcePage) return;
+  setActivePage(sourcePage.id, false);
   const object = objects.find((item) => item.id === id);
   if (!object) return;
   selectObject(id);
@@ -581,6 +634,13 @@ function startResize(event) {
   window.addEventListener('pointerup', endDrag, { once: true });
 }
 
+function pageAtPoint(clientX, clientY) {
+  return [...document.querySelectorAll('.page')].find((canvas) => {
+    const rect = canvas.getBoundingClientRect();
+    return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+  }) || null;
+}
+
 function moveObject(event) {
   if (!dragState) return;
   const dx = Math.round((event.clientX - dragState.startClientX) / zoom);
@@ -588,12 +648,17 @@ function moveObject(event) {
   const object = objects.find((item) => item.id === dragState.id);
   if (!object) return;
   if (dragState.mode === 'move') {
-    const dropTarget = document.elementFromPoint(event.clientX, event.clientY)?.closest('.page-item');
+    const dropTarget = pageAtPoint(event.clientX, event.clientY);
     dragState.dropPageId = dropTarget?.dataset.pageId || null;
-    document.querySelectorAll('.page-item').forEach((item) => {
-      item.classList.toggle('drop-target', item.dataset.pageId === dragState.dropPageId);
+    if (dragPreview) {
+      dragPreview.style.left = `${event.clientX - dragState.grabX * zoom}px`;
+      dragPreview.style.top = `${event.clientY - dragState.grabY * zoom}px`;
+    }
+    document.querySelectorAll('.page').forEach((item) => {
+      item.classList.toggle('drop-target', item.dataset.pageId === dragState.dropPageId && item.dataset.pageId !== dragState.sourcePageId);
     });
-    if (dragState.dropPageId) return;
+    dragState.moved ||= Math.abs(dx) > 0 || Math.abs(dy) > 0;
+    return;
   }
   if (dragState.mode === 'resize') {
     const direction = dragState.direction;
@@ -639,22 +704,47 @@ function moveObject(event) {
 function endDrag(event) {
   if (!dragState) return;
   const completedGesture = dragState;
-  const dropTarget = document.elementFromPoint(event.clientX, event.clientY)?.closest('.page-item');
-  const dropPageId = dropTarget?.dataset.pageId || completedGesture.dropPageId;
+  const dropTarget = pageAtPoint(event.clientX, event.clientY);
+  const dropPageId = dropTarget?.dataset.pageId || null;
   const didMove = completedGesture.moved;
   dragState = null;
   window.removeEventListener('pointermove', moveObject);
-  document.querySelectorAll('.page-item').forEach((item) => item.classList.remove('drop-target'));
+  dragPreview?.remove();
+  dragPreview = null;
+  document.querySelectorAll('.drag-source').forEach((item) => item.classList.remove('drag-source'));
+  document.querySelectorAll('.page').forEach((item) => item.classList.remove('drop-target'));
   if (completedGesture.mode === 'move' && dropPageId) {
-    const object = objects.find((item) => item.id === completedGesture.id);
-    if (object) {
-      object.x = completedGesture.startX;
-      object.y = completedGesture.startY;
+    const source = pages.find((item) => item.id === completedGesture.sourcePageId);
+    const destination = pages.find((item) => item.id === dropPageId);
+    const object = source?.objects.find((item) => item.id === completedGesture.id);
+    if (object && destination && source !== destination) {
+      const rect = dropTarget.querySelector('.page-content').getBoundingClientRect();
+      object.x = Math.max(0, Math.min(PAGE_WIDTH - object.width, Math.round((event.clientX - rect.left) / zoom - completedGesture.grabX)));
+      object.y = Math.max(0, Math.min(PAGE_HEIGHT - object.height, Math.round((event.clientY - rect.top) / zoom - completedGesture.grabY)));
+      source.objects = source.objects.filter((item) => item.id !== object.id);
+      destination.objects.push(object);
+      activePageId = destination.id;
+      objects = destination.objects;
+      selectedId = object.id;
+      render();
+      saveDocument();
+      return;
     }
-    if (dropPageId !== activePageId) {
-      moveSelectedToPage(dropPageId);
-    } else {
-      renderPage();
+    if (object && source === destination) {
+      const dx = Math.round((event.clientX - completedGesture.startClientX) / zoom);
+      const dy = Math.round((event.clientY - completedGesture.startClientY) / zoom);
+      object.x = Math.max(0, Math.min(PAGE_WIDTH - object.width, completedGesture.startX + dx));
+      object.y = Math.max(0, Math.min(PAGE_HEIGHT - object.height, completedGesture.startY + dy));
+    }
+    if (!didMove && source) {
+      activePageId = source.id;
+      objects = source.objects;
+      selectedId = completedGesture.id;
+    }
+    if (source) {
+      activePageId = source.id;
+      objects = source.objects;
+      render();
       if (didMove) saveDocument();
     }
     return;
@@ -667,10 +757,30 @@ function endDrag(event) {
 
 function setZoom(nextZoom) {
   zoom = Math.max(0.35, Math.min(1, nextZoom));
-  pageZoom.style.transform = `scale(${zoom})`;
-  pageHolder.style.width = `${PAGE_WIDTH * zoom}px`;
-  pageHolder.style.height = `${PAGE_HEIGHT * zoom}px`;
+  document.querySelectorAll('.page-holder').forEach((holder) => {
+    holder.style.width = `${PAGE_WIDTH * zoom}px`;
+    holder.style.height = `${PAGE_HEIGHT * zoom}px`;
+  });
+  document.querySelectorAll('.page-zoom').forEach((pageLayer) => {
+    pageLayer.style.transform = `scale(${zoom})`;
+  });
   document.querySelector('#zoom-label').textContent = `${Math.round(zoom * 100)}%`;
+}
+
+function setPaperSize(sizeId) {
+  const size = PAGE_SIZES[sizeId];
+  if (!size || sizeId === pageSizeId) return;
+  pageSizeId = sizeId;
+  PAGE_WIDTH = size.width;
+  PAGE_HEIGHT = size.height;
+  pages.forEach((item) => item.objects.forEach((object) => {
+    object.x = Math.max(0, Math.min(Math.max(0, PAGE_WIDTH - object.width), object.x));
+    object.y = Math.max(0, Math.min(Math.max(0, PAGE_HEIGHT - object.height), object.y));
+  }));
+  objects = pages.find((item) => item.id === activePageId).objects;
+  render();
+  setZoom(zoom);
+  saveDocument();
 }
 
 function bindNumberField(selector, key, min = 0) {
@@ -732,7 +842,10 @@ async function exportPdf() {
           if (object.shapeType === 'triangle') {
             doc.triangle(x + width / 2, y, x + width, y + height, x, y + height, 'F');
           } else if (object.shapeType === 'rounded') {
-            doc.roundedRect(x, y, width, height, Math.min(14, width / 8, height / 8), Math.min(14, width / 8, height / 8), 'F');
+            const radius = Math.min(Number(object.cornerRadius ?? 18) * 0.75, width / 2, height / 2);
+            doc.roundedRect(x, y, width, height, radius, radius, 'F');
+          } else if (object.shapeType === 'oval') {
+            doc.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 'F');
           } else {
             doc.rect(x, y, width, height, 'F');
           }
@@ -792,7 +905,26 @@ async function exportPdf() {
 }
 
 document.querySelector('#add-text').addEventListener('click', addText);
-document.querySelector('#add-shape').addEventListener('click', addShape);
+const shapeButton = document.querySelector('#add-shape');
+const shapeMenu = document.querySelector('#shape-menu');
+shapeButton.addEventListener('click', () => {
+  const open = shapeMenu.hidden;
+  shapeMenu.hidden = !open;
+  shapeButton.setAttribute('aria-expanded', String(open));
+});
+shapeMenu.querySelectorAll('[data-shape]').forEach((button) => {
+  button.addEventListener('click', () => {
+    addShape(button.dataset.shape);
+    shapeMenu.hidden = true;
+    shapeButton.setAttribute('aria-expanded', 'false');
+  });
+});
+document.addEventListener('pointerdown', (event) => {
+  if (!event.target.closest('.shape-tool-wrap')) {
+    shapeMenu.hidden = true;
+    shapeButton.setAttribute('aria-expanded', 'false');
+  }
+});
 document.querySelector('#add-image').addEventListener('click', () => document.querySelector('#image-file').click());
 document.querySelector('#open-project').addEventListener('click', () => document.querySelector('#project-file').click());
 document.querySelector('#project-file').addEventListener('change', (event) => {
@@ -807,6 +939,10 @@ document.querySelector('#project-file').addEventListener('change', (event) => {
       if (hasCurrentContent && !window.confirm('Opening this project will replace the current document. Continue?')) return;
       pages = imported.pages;
       activePageId = imported.activePageId;
+      pageSizeId = imported.pageSizeId;
+      PAGE_WIDTH = PAGE_SIZES[pageSizeId].width;
+      PAGE_HEIGHT = PAGE_SIZES[pageSizeId].height;
+      document.querySelector('#paper-size').value = pageSizeId;
       objects = pages.find((item) => item.id === activePageId).objects;
       selectedId = null;
       clipboardObject = null;
@@ -849,12 +985,6 @@ document.querySelector('#image-file').addEventListener('change', (event) => {
   event.currentTarget.value = '';
 });
 
-page.addEventListener('click', (event) => {
-  if (event.target !== page) return;
-  selectedId = null;
-  render();
-});
-
 bindNumberField('#prop-x', 'x');
 bindNumberField('#prop-y', 'y');
 bindNumberField('#prop-width', 'width', 1);
@@ -894,7 +1024,9 @@ document.querySelector('#prop-opacity').addEventListener('input', (event) => {
     const image = element?.querySelector('img');
     if (image) image.style.opacity = String(object.opacity / 100);
   } else if (element) {
-    element.style.backgroundColor = colorWithOpacity(object.fillColor, object.opacity);
+    const fill = colorWithOpacity(object.fillColor, object.opacity);
+    if (object.shapeType === 'triangle') element.style.setProperty('--shape-fill', fill);
+    else element.style.backgroundColor = fill;
   }
   saveDocument();
 });
@@ -904,11 +1036,24 @@ function updateShapeColor(event) {
   if (object?.type !== 'shape' || object.fillColor === event.currentTarget.value) return;
   object.fillColor = event.currentTarget.value;
   const element = page.querySelector(`[data-id="${CSS.escape(object.id)}"]`);
-  if (element) element.style.backgroundColor = colorWithOpacity(object.fillColor, getObjectOpacity(object));
+  if (element) {
+    const fill = colorWithOpacity(object.fillColor, getObjectOpacity(object));
+    if (object.shapeType === 'triangle') element.style.setProperty('--shape-fill', fill);
+    else element.style.backgroundColor = fill;
+  }
   saveDocument();
 }
 document.querySelector('#prop-shape-color').addEventListener('input', updateShapeColor);
 document.querySelector('#prop-shape-color').addEventListener('change', updateShapeColor);
+document.querySelector('#prop-corner-radius').addEventListener('change', (event) => {
+  const object = selectedObject();
+  const radius = Number(event.currentTarget.value);
+  if (object?.type !== 'shape' || object.shapeType !== 'rounded' || !Number.isFinite(radius)) return;
+  const maxRadius = Math.min(object.width, object.height) / 2;
+  const cornerRadius = Math.max(0, Math.min(maxRadius, Math.round(radius)));
+  updateObject(object.id, { cornerRadius });
+  event.currentTarget.value = String(cornerRadius);
+});
 
 [['#toggle-bold', 'bold'], ['#toggle-italic', 'italic'], ['#toggle-underline', 'underline']].forEach(([selector, key]) => {
   document.querySelector(selector).addEventListener('click', () => {
@@ -923,23 +1068,11 @@ document.querySelectorAll('.align-format').forEach((button) => {
   });
 });
 
-document.querySelector('#delete-object').addEventListener('click', deleteSelected);
 document.querySelector('#remove-object').addEventListener('click', deleteSelected);
 document.querySelector('#add-page').addEventListener('click', addPage);
 document.querySelector('#remove-page').addEventListener('click', removePage);
-document.querySelector('#move-to-page').addEventListener('change', (event) => {
-  if (event.currentTarget.value) moveSelectedToPage(event.currentTarget.value);
-});
-document.querySelector('#copy-object').addEventListener('click', copySelected);
-document.querySelector('#paste-object').addEventListener('click', pasteObject);
-document.querySelector('#bring-front').addEventListener('click', () => {
-  const index = objects.findIndex((object) => object.id === selectedId);
-  if (index >= 0) moveLayer(selectedId, Math.min(objects.length - 1, index + 1));
-});
-document.querySelector('#send-back').addEventListener('click', () => {
-  const index = objects.findIndex((object) => object.id === selectedId);
-  if (index >= 0) moveLayer(selectedId, Math.max(0, index - 1));
-});
+document.querySelector('#paper-size').value = pageSizeId;
+document.querySelector('#paper-size').addEventListener('change', (event) => setPaperSize(event.currentTarget.value));
 document.querySelector('#zoom-in').addEventListener('click', () => setZoom(zoom + 0.1));
 document.querySelector('#zoom-out').addEventListener('click', () => setZoom(zoom - 0.1));
 document.querySelector('#export-pdf').addEventListener('click', exportPdf);
@@ -982,10 +1115,11 @@ window.addEventListener('keydown', (event) => {
   } else if (event.key === 'Escape' && selectedId) {
     selectedId = null;
     render();
+  } else if (event.key === 'Escape' && !shapeMenu.hidden) {
+    shapeMenu.hidden = true;
+    shapeButton.setAttribute('aria-expanded', 'false');
   }
 });
 
-page.style.width = `${PAGE_WIDTH}px`;
-page.style.height = `${PAGE_HEIGHT}px`;
-setZoom(DEFAULT_ZOOM);
 render();
+setZoom(DEFAULT_ZOOM);

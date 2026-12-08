@@ -16,10 +16,17 @@
           <button class="tool-button" id="add-text" type="button">
             <span class="tool-icon text-icon" aria-hidden="true">T</span><span><strong>Text</strong><small>Add a text box</small></span><kbd>T</kbd>
           </button>
-          <button class="tool-button" id="add-shape" type="button">
-            <span class="tool-icon shape-icon" aria-hidden="true"></span><span><strong>Shape</strong><small>Add the selected shape</small></span>
-          </button>
-          <label class="shape-picker"><span>Shape type</span><select id="shape-type" aria-label="Shape type"><option value="rectangle">Rectangle</option><option value="rounded">Rounded rectangle</option><option value="triangle">Triangle</option></select></label>
+          <div class="shape-tool-wrap">
+            <button class="tool-button" id="add-shape" type="button" aria-haspopup="menu" aria-expanded="false">
+              <span class="tool-icon shape-icon" aria-hidden="true"></span><span><strong>Shapes</strong><small>Choose a shape to add</small></span><span class="menu-caret" aria-hidden="true">⌄</span>
+            </button>
+            <div class="shape-menu" id="shape-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-shape="rectangle">Rectangle</button>
+              <button type="button" role="menuitem" data-shape="rounded">Rounded rectangle</button>
+              <button type="button" role="menuitem" data-shape="triangle">Triangle</button>
+              <button type="button" role="menuitem" data-shape="oval">Oval</button>
+            </div>
+          </div>
           <button class="tool-button" id="add-image" type="button">
             <span class="tool-icon image-icon" aria-hidden="true"><span></span></span><span><strong>Image</strong><small>Upload an image</small></span><kbd>I</kbd>
           </button>
@@ -28,6 +35,7 @@
             <span class="tool-icon project-icon" aria-hidden="true">↥</span><span><strong>Open project</strong><small>Load a saved project</small></span>
           </button>
           <input id="project-file" type="file" accept=".json,application/json" hidden />
+          <label class="select-field paper-size-field"><span>Paper size</span><select id="paper-size"><option value="A4">A4 · 210 × 297 mm</option><option value="Letter">Letter · 8.5&quot; × 11&quot;</option><option value="Legal">Legal · 8.5&quot; × 14&quot;</option><option value="Tabloid">Tabloid · 11&quot; × 17&quot;</option><option value="A3">A3 · 297 × 420 mm</option><option value="A5">A5 · 148 × 210 mm</option></select></label>
           <div class="panel-divider"></div>
           <div class="pages-heading">
             <p class="panel-eyebrow">PAGES</p>
@@ -36,9 +44,8 @@
               <button class="small-icon-button" id="remove-page" type="button" title="Remove current page" aria-label="Remove current page">−</button>
             </div>
           </div>
-          <div class="page-list" id="page-list"></div>
           <div class="panel-divider"></div>
-          <div class="layers-heading"><p class="panel-eyebrow">LAYERS <small>↑↓ to reorder</small></p><span id="layer-count">0</span></div>
+          <div class="layers-heading"><p class="panel-eyebrow">LAYERS <small>Drag to reorder</small></p><span id="layer-count">0</span></div>
           <div class="layer-list" id="layer-list"></div>
           <div class="sidebar-footer">
             <div class="zoom-controls">
@@ -52,26 +59,9 @@
         </aside>
 
         <section class="canvas-area" aria-label="Page workspace">
-          <div class="canvas-toolbar">
-            <div class="selection-label"><span id="selection-label">Select an object to edit</span></div>
-            <div class="canvas-actions">
-              <button class="icon-button" id="copy-object" type="button" title="Copy object (Ctrl+C)" aria-label="Copy selected object" disabled>▢</button>
-              <button class="icon-button" id="paste-object" type="button" title="Paste object (Ctrl+V)" aria-label="Paste object" disabled>▣</button>
-              <span class="action-separator"></span>
-              <button class="icon-button" id="send-back" type="button" title="Bring backward" aria-label="Bring backward" disabled>↓</button>
-              <button class="icon-button" id="bring-front" type="button" title="Bring forward" aria-label="Bring forward">↑</button>
-              <span class="action-separator"></span>
-              <button class="icon-button delete-button" id="delete-object" type="button" title="Delete selected object" aria-label="Delete selected object" disabled>⌫</button>
-            </div>
-          </div>
           <div class="page-scroll">
-            <div class="page-holder" id="page-holder">
-              <div class="page-zoom" id="page-zoom">
-                <div class="page" id="page" aria-label="Editable page"></div>
-              </div>
-            </div>
+            <div id="pages-container" class="pages-container"></div>
           </div>
-          <div class="canvas-footer"><span id="page-dimensions">Page 1 · A4 · 794 × 1123 px</span><span>Drag to move · drag handles to resize</span></div>
         </section>
 
         <aside class="inspector-panel" aria-label="Object properties">
@@ -89,7 +79,6 @@
                 <label class="field"><span>W</span><input id="prop-width" type="number" min="1" step="1" /></label>
                 <label class="field"><span>H</span><input id="prop-height" type="number" min="1" step="1" /></label>
               </div>
-              <label class="select-field move-page-field"><span>Move selected object to</span><select id="move-to-page"></select></label>
               <div class="font-row opacity-row">
                 <label class="range-field"><span>Object opacity</span><input id="prop-opacity" type="range" min="0" max="100" step="1" /><output id="opacity-value">100%</output></label>
               </div>
@@ -117,6 +106,7 @@
             <section class="property-section shape-properties" id="shape-properties" hidden>
               <p class="section-title">SHAPE</p>
               <label class="color-field"><span>Fill color</span><input id="prop-shape-color" type="color" value="#397b55" /></label>
+              <label class="number-field corner-radius-field" id="rounded-properties" hidden><span>Corner radius</span><input id="prop-corner-radius" type="number" min="0" max="400" step="1" /><small>px</small></label>
             </section>
             <button class="remove-object" id="remove-object" type="button"><span aria-hidden="true">×</span> Remove object</button>
           </div>
