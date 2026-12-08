@@ -108,6 +108,11 @@ button { color: inherit; }
 .drag-preview .resize-handle { display: none !important; }
 .text-object { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.25; }
 .text-content { display: block; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.text-content .katex-display { margin: .35em 0; overflow-x: auto; overflow-y: hidden; }
+.text-content .katex { white-space: normal; }
+.math-toggle { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: #737770; font-size: 10px; cursor: pointer; }
+.math-toggle input { accent-color: #355747; }
+.math-help { display: block; margin-top: 4px; color: #999c95; font-size: 9px; line-height: 1.45; }
 .image-object img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
 .resize-handle { position: absolute; z-index: 2; display: none; width: 8px; height: 8px; border: 1px solid #fff; border-radius: 2px; background: #5b8c6b; box-shadow: 0 0 0 1px #5b8c6b; }
 .page-object.selected .resize-handle { display: block; }

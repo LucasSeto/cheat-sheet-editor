@@ -50,6 +50,20 @@ function colorWithOpacity(color, opacity) {
   return `rgba(${channels.join(', ')}, ${opacity / 100})`;
 }
 
+function renderMathContent(element, source) {
+  element.textContent = source;
+  if (!window.renderMathInElement) return;
+  window.renderMathInElement(element, {
+    throwOnError: false,
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '\\[', right: '\\]', display: true },
+      { left: '\\(', right: '\\)', display: false },
+      { left: '$', right: '$', display: false },
+    ],
+  });
+}
+
 function pageSizeForDimensions(width, height) {
   return Object.entries(PAGE_SIZES).find(([, size]) => size.width === width && size.height === height)?.[0] || null;
 }
@@ -309,7 +323,7 @@ function renderPage() {
     if (object.type === 'text') {
       const text = document.createElement('span');
       text.className = 'text-content';
-      text.textContent = object.text;
+      renderMathContent(text, object.text);
       text.style.fontFamily = object.fontFamily;
       text.style.fontSize = `${object.fontSize}px`;
       text.style.color = object.color;
@@ -833,7 +847,7 @@ async function exportPdf() {
         const width = object.width * 0.75;
         const height = object.height * 0.75;
         const opacity = getObjectOpacity(object) / 100;
-        if (opacity < 1) doc.setGState(new doc.GState({ opacity }));
+        if (opacity < 1 && object.type !== 'text') doc.setGState(new doc.GState({ opacity }));
         if (object.type === 'image') {
           const format = object.src.startsWith('data:image/png') ? 'PNG' : 'JPEG';
           doc.addImage(object.src, format, x, y, width, height);
@@ -850,32 +864,14 @@ async function exportPdf() {
             doc.rect(x, y, width, height, 'F');
           }
         } else {
-          const fontMap = { Arial: 'helvetica', Georgia: 'times', 'Courier New': 'courier' };
-          const fontName = fontMap[object.fontFamily] || 'helvetica';
-          const fontStyle = object.bold && object.italic ? 'bolditalic'
-            : object.bold ? 'bold'
-              : object.italic ? 'italic' : 'normal';
-          doc.setFont(fontName, fontStyle);
-          doc.setFontSize(object.fontSize * 0.75);
-          doc.setTextColor(object.color);
-          const maxLines = Math.floor(object.height / (object.fontSize * 1.25));
-          const lines = doc.splitTextToSize(object.text || '', width).slice(0, maxLines);
-          const anchorX = object.align === 'center' ? x + width / 2
-            : object.align === 'right' ? x + width : x;
-          lines.forEach((line, index) => {
-            const baseline = y + object.fontSize * 0.75 * (0.9 + index * 1.25);
-            doc.text(line, anchorX, baseline, { align: object.align });
-            if (object.underline) {
-              const lineWidth = doc.getTextWidth(line);
-              const lineX = object.align === 'center' ? anchorX - lineWidth / 2
-                : object.align === 'right' ? anchorX - lineWidth : anchorX;
-              doc.setDrawColor(object.color);
-              doc.setLineWidth(Math.max(0.5, object.fontSize * 0.025));
-              doc.line(lineX, baseline + 1.5, lineX + lineWidth, baseline + 1.5);
-            }
-          });
+          if (!window.html2canvas) throw new Error('Text export needs the rendering library. Check your internet connection and try again.');
+          const pageElement = pagesContainer.querySelectorAll('.page')[pageIndex];
+          const textElement = pageElement?.querySelector(`[data-id="${CSS.escape(object.id)}"] .text-content`);
+          if (!textElement) throw new Error('Could not prepare a text object for PDF export.');
+          const textCanvas = await window.html2canvas(textElement, { backgroundColor: null, scale: 2 / zoom, logging: false });
+          doc.addImage(textCanvas.toDataURL('image/png'), 'PNG', x, y, width, height);
         }
-        if (opacity < 1) {
+        if (opacity < 1 && object.type !== 'text') {
           doc.setGState(new doc.GState({ opacity: 1 }));
         }
       }

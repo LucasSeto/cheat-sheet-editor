@@ -86,8 +86,9 @@
             <section class="property-section text-properties" id="text-properties">
               <p class="section-title">TEXT</p>
               <label class="textarea-field"><span>Content</span><textarea id="prop-text" rows="4" placeholder="Type something..."></textarea></label>
+              <small class="math-help">LaTeX is typeset automatically: use \(…\), $…$ or $$…$$. Chemistry: \(\ce{H2O}\)</small>
               <div class="font-row">
-                <label class="select-field"><span>Font family</span><select id="prop-font"><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Courier New">Courier New</option></select></label>
+                <label class="select-field"><span>Font family</span><select id="prop-font"><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Courier New">Courier New</option><option value="Verdana">Verdana</option><option value="Tahoma">Tahoma</option><option value="Trebuchet MS">Trebuchet MS</option><option value="Times New Roman">Times New Roman</option><option value="Palatino Linotype">Palatino</option><option value="Garamond">Garamond</option><option value="Comic Sans MS">Comic Sans</option><option value="Impact">Impact</option><option value="DM Sans">DM Sans</option><option value="Manrope">Manrope</option></select></label>
               </div>
               <div class="font-row">
                 <label class="number-field"><span>Size</span><input id="prop-font-size" type="number" min="1" max="300" step="1" /><small>px</small></label>
@@ -116,6 +117,11 @@
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/3.0.1/jspdf.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css" />
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/contrib/mhchem.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/contrib/auto-render.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
