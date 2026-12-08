@@ -1,0 +1,108 @@
+{
+  "format": "pixelpaper-project",
+  "version": 1,
+  "pageWidth": 816,
+  "pageHeight": 1056,
+  "activePageId": "page-1",
+  "pages": [
+    {
+      "id": "page-1",
+      "name": "Page 1",
+      "objects": [
+        {
+          "id": "shape-banner-1",
+          "type": "shape",
+          "name": "Rounded rectangle",
+          "shapeType": "rounded",
+          "cornerRadius": 16,
+          "fillColor": "#eef3f9",
+          "opacity": 100,
+          "x": 40,
+          "y": 40,
+          "width": 736,
+          "height": 64
+        },
+        {
+          "id": "text-title-1",
+          "type": "text",
+          "name": "Text",
+          "text": "Reference Example: Math & Chemistry",
+          "x": 56,
+          "y": 54,
+          "width": 704,
+          "height": 36,
+          "fontFamily": "Arial",
+          "fontSize": 22,
+          "color": "#242522",
+          "bold": true,
+          "italic": false,
+          "underline": false,
+          "align": "left",
+          "opacity": 100
+        },
+        {
+          "id": "shape-card-1",
+          "type": "shape",
+          "name": "Rounded rectangle",
+          "shapeType": "rounded",
+          "cornerRadius": 16,
+          "fillColor": "#f9f6f0",
+          "opacity": 100,
+          "x": 40,
+          "y": 128,
+          "width": 356,
+          "height": 260
+        },
+        {
+          "id": "text-chem-1",
+          "type": "text",
+          "name": "Text",
+          "text": "Equilibrium: \\(\\ce{NO(g) + O3(g) -> NO2(g) + O2(g)}\\)\n\nIon: \\(\\ce{NH4+}\\) and acid \\(\\ce{RCOOH}\\)",
+          "x": 56,
+          "y": 144,
+          "width": 324,
+          "height": 228,
+          "fontFamily": "Arial",
+          "fontSize": 15,
+          "color": "#242522",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "align": "left",
+          "opacity": 100
+        },
+        {
+          "id": "shape-card-2",
+          "type": "shape",
+          "name": "Rounded rectangle",
+          "shapeType": "rounded",
+          "cornerRadius": 16,
+          "fillColor": "#f2f8f4",
+          "opacity": 100,
+          "x": 420,
+          "y": 128,
+          "width": 356,
+          "height": 260
+        },
+        {
+          "id": "text-math-1",
+          "type": "text",
+          "name": "Text",
+          "text": "Inline: \\(Z_{\\text{eff}} = Z - S\\)\n\n$$\\Delta G^\\circ = -RT\\ln(K)$$",
+          "x": 436,
+          "y": 144,
+          "width": 324,
+          "height": 228,
+          "fontFamily": "Arial",
+          "fontSize": 15,
+          "color": "#242522",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "align": "left",
+          "opacity": 100
+        }
+      ]
+    }
+  ]
+}
