@@ -7,7 +7,7 @@ const PAGE_SIZES = {
   A5: { width: 559, height: 794 },
 };
 const STORAGE_KEY = 'pixelpaper-document-v1';
-const DEFAULT_ZOOM = 0.7;
+const DEFAULT_ZOOM = 0.8;
 
 let page = null;
 const pagesContainer = document.querySelector('#pages-container');
@@ -817,7 +817,9 @@ function moveSelected(dx, dy) {
 
 function deleteSelected() {
   if (!selectedId) return;
-  objects = objects.filter((object) => object.id !== selectedId);
+  const selectedIndex = objects.findIndex((object) => object.id === selectedId);
+  if (selectedIndex < 0) return;
+  objects.splice(selectedIndex, 1);
   selectedId = null;
   render();
   saveDocument();
@@ -920,6 +922,14 @@ document.addEventListener('pointerdown', (event) => {
     shapeMenu.hidden = true;
     shapeButton.setAttribute('aria-expanded', 'false');
   }
+});
+document.addEventListener('click', (event) => {
+  if (event.target.closest('.page-object, .layer-item, .inspector-fields, .shape-tool-wrap, button, input, textarea, select, label')) return;
+  if (selectedId === null) return;
+  selectedId = null;
+  document.querySelectorAll('.page-object.selected').forEach((element) => element.classList.remove('selected'));
+  renderLayers();
+  renderInspector();
 });
 document.querySelector('#add-image').addEventListener('click', () => document.querySelector('#image-file').click());
 document.querySelector('#open-project').addEventListener('click', () => document.querySelector('#project-file').click());
